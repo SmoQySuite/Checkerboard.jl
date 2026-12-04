@@ -7,7 +7,7 @@ DocMeta.setdocmeta!(Checkerboard, :DocTestSetup, :(using Checkerboard); recursiv
 makedocs(;
     modules=[Checkerboard],
     authors="Benjamin Cohen-Stead <benwcs@gmail.com>",
-    repo="https://github.com/SmoQySuite/Checkerboard.jl/blob/{commit}{path}#{line}",
+    repo=Remotes.GitHub("SmoQySuite", "Checkerboard.jl"),
     sitename="Checkerboard.jl",
     format=Documenter.HTML(;
         prettyurls=get(ENV, "CI", "false") == "true",

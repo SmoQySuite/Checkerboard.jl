@@ -143,7 +143,7 @@ function checkerboard_rmul!(
     inverted::Bool=false
 ) where {T<:AbstractField, E<:AbstractField}
 
-    @assert !(T<:Real && E<:Complex) "Cannot multiply a real valued matrix by complex a checkerboard matrix!"
+    @assert !(T<:Real && E<:Complex) "Cannot multiply a real valued matrix by a complex checkerboard matrix!"
 
     # number of checkerboard colors
     Ncolors = size(colors, 2)

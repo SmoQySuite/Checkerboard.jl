@@ -10,7 +10,7 @@ checkerboard decomposition algorithm for generating a sparse approximation to th
 appears in quantum Monte Carlo (QMC) simulations of lattice fermions.
 
 ## Installation
-To install [`Checkerboard.jl`](https://github.com/SmoQySuite/Checkerboard.jl) run following in the Julia REPL:
+To install [`Checkerboard.jl`](https://github.com/SmoQySuite/Checkerboard.jl) run the following in the Julia REPL:
 
 ```julia
 ] add Checkerboard

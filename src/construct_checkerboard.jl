@@ -8,7 +8,7 @@
 Given a `neighbor_table`, construct the checkerboard decomposition, which results in the columns of `neighbor_table` being re-ordered in-place.
 Two additional arrays are also returned:
 - `perm::Vector{Int}`: The permutation used to re-order the columns of `neighbor_table` according to the checkerboard decomposition.
-- `colors::Matrix{Int}`: Marks the column indice boundaries for each checkerboard color in `neighbor_table`.
+- `colors::Matrix{Int}`: Marks the column index boundaries for each checkerboard color in `neighbor_table`.
 
 An `ArgumentError` is thrown if `neighbor_table` contains a site index less than one, or a
 self-bond, i.e. a column where both sites are the same.

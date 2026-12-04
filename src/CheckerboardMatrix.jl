@@ -14,7 +14,7 @@ A type to represent a checkerboard decomposition matrix.
 - `coshΔτt::Vector{T}`: The ``\cosh(\Delta\tau t)`` values.
 - `sinhΔτt::Vector{T}`: The ``\sinh(\Delta\tau t)`` values.
 - `perm::Vector{Int}`: The checkerboard permutation order relative to the ordering of the original neighbor table.
-- `inv_perm::Vector{Int}`: Inverse permuation of `perm`.
+- `inv_perm::Vector{Int}`: Inverse permutation of `perm`.
 - `colors::Matrix{Int}`: The bounds of each checkerboard color/group in `neighbor_table`.
 """
 struct CheckerboardMatrix{T<:AbstractField}
@@ -47,7 +47,7 @@ struct CheckerboardMatrix{T<:AbstractField}
     "The checkerboard permutation order relative to the ordering of the original neighbor table."
     perm::Vector{Int}
 
-    "Inverse of permuation of `perm` field."
+    "Inverse permutation of `perm` field."
     inv_perm::Vector{Int}
 
     "The bounds of each checkerboard color/group in `neighbor_table`."
@@ -66,7 +66,7 @@ end
         Nsites::Int=maximum(neighbor_table)
     ) where {T<:Number, E<:AbstractFloat}
 
-Given a `neighbor_table` along with the corresponding hopping amplitudes `t` and discretzation
+Given a `neighbor_table` along with the corresponding hopping amplitudes `t` and discretization
 in imaginary time `Δτ`, construct an instance of the type `CheckerboardMatrix`.
 
 The matrix element type is `float(T)`, so integer hopping amplitudes give a `Float64` matrix
@@ -148,8 +148,8 @@ end
         # ARGUMENTS
         neighbor_table::Matrix{Int},
         t::AbstractMatrix{T},
-        # KEYWORD ARGUMENTS
         Δτ::E;
+        # KEYWORD ARGUMENTS
         transposed::Bool=false,
         inverted::Bool=false,
         Nsites::Int=maximum(neighbor_table)
@@ -162,8 +162,8 @@ function checkerboard_matrices(
     # ARGUMENTS
     neighbor_table::Matrix{Int},
     t::AbstractMatrix{T},
-    # KEYWORD ARGUMENTS
     Δτ::E;
+    # KEYWORD ARGUMENTS
     transposed::Bool=false,
     inverted::Bool=false,
     Nsites::Int=maximum(neighbor_table)
@@ -177,7 +177,7 @@ function checkerboard_matrices(
     # declare empty vector of checkerboard matrices
     Γs = CheckerboardMatrix{float(T)}[]
 
-    # declare intial checkerboard matrix
+    # declare initial checkerboard matrix
     t₁ = @view t[:,1]
     Γ₁ = CheckerboardMatrix(neighbor_table, t₁, Δτ, transposed=transposed, inverted=inverted, Nsites=Nsites)
 
@@ -204,7 +204,7 @@ end
         Γ::CheckerboardMatrix{T}, t::AbstractVector{<:Number}, Δτ::E
     ) where {T<:AbstractField, E<:AbstractFloat}
 
-Update the `CheckerboardMatrix` based on new hopping parameters `t` and discretezation in imaginary time `Δτ`.
+Update the `CheckerboardMatrix` based on new hopping parameters `t` and discretization in imaginary time `Δτ`.
 The hopping parameters are converted to the element type `T` of `Γ`, so for instance real `t` may be used to
 update a complex `Γ`. An `ArgumentError` is thrown if `Γ` is real and `t` is complex, and a `DimensionMismatch`
 is thrown if the length of `t` does not equal the number of neighbors.
@@ -224,7 +224,7 @@ end
         Γs::AbstractVector{CheckerboardMatrix{T}}, t::AbstractMatrix{<:Number}, Δτ::E
     ) where {T<:AbstractField, E<:AbstractFloat}
 
-Update a vector of `CheckerboardMatrix` based on new hopping parameters `t` and discretezation in imaginary time `Δτ`,
+Update a vector of `CheckerboardMatrix` based on new hopping parameters `t` and discretization in imaginary time `Δτ`,
 where column `l` of `t` is used to update `Γs[l]`. The hopping parameters are converted in the same way as
 for the single-matrix method `update!(Γ, t, Δτ)`.
 """
@@ -253,7 +253,7 @@ update!(Γ; t, Δτ) = update!(Γ, t, Δτ)
     ) where {T<:AbstractField, E<:AbstractFloat}
 
 Update the `coshΔτt` and `sinhΔτt` associated with a checkerboard decomposition based on new hopping parameters
-`t` and discretezation in imaginary time `Δτ`. The results are converted to the element type `T`.
+`t` and discretization in imaginary time `Δτ`. The results are converted to the element type `T`.
 An `ArgumentError` is thrown if `T` is real and `t` is complex, and a `DimensionMismatch` is thrown if the
 length of `t` does not equal the length of `perm`.
 """
@@ -295,9 +295,9 @@ function _check_rmul_dims(Γ::CheckerboardMatrix, u::AbstractMatrix)
 end
 
 
-########################
-## OVERLOADNG METHODS ##
-########################
+#########################
+## OVERLOADING METHODS ##
+#########################
 
 @doc raw"""
     eltype(Γ::CheckerboardMatrix{T}) where {T}
@@ -568,7 +568,7 @@ end
 @doc raw"""
     rdiv!(u::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
-Evaluate in-place the matrix-matrix product `u=u⋅Γ⁻¹[c]`, where `Γ[c]` is the
+Evaluate in-place the matrix-matrix product `u=u⋅Γ⁻¹[c]`, where `Γ⁻¹[c]` is the inverse of the
 matrix associated with the `color` checkerboard color matrix.
 Returns `u`.
 """
@@ -584,7 +584,7 @@ end
 @doc raw"""
     rdiv!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
-Evaluate the matrix-matrix product `u=v⋅Γ⁻¹[c]`, where `Γ[c]` is the
+Evaluate the matrix-matrix product `u=v⋅Γ⁻¹[c]`, where `Γ⁻¹[c]` is the inverse of the
 matrix associated with the `color` checkerboard color matrix.
 Returns `u`.
 """

@@ -70,7 +70,7 @@ decomposition matrix ``\Gamma`` can be instantiated as follows.
 nothing; # hide
 ```
 
-It is also straight forward to efficiently construct representations of both the transpose and inverse
+It is also straightforward to efficiently construct representations of both the transpose and inverse
 of the checkerboard matrix ``\Gamma`` using the [`transpose`](@ref) and [`inv`](@ref) methods.
 For complex hopping amplitudes use [`adjoint`](@ref) instead, as [`transpose`](@ref) is only supported for real checkerboard matrices.
 
@@ -94,8 +94,8 @@ B       = similar(I_dense)
 ```
 
 Using the [@btime](https://juliaci.github.io/BenchmarkTools.jl/stable/reference/#BenchmarkTools.@btime-Tuple) macro
-exported by the [BenchmarkTools.jl](https://github.com/JuliaCI/BenchmarkTools.jl), we see that performing both
-left and right matrix multiplies by the checkerboard matrix ``\Gamma`` is faster than multiplying by the ``e^{-\Delta\tau K}``.
+exported by [BenchmarkTools.jl](https://github.com/JuliaCI/BenchmarkTools.jl), we see that performing both
+left and right matrix multiplies by the checkerboard matrix ``\Gamma`` is faster than multiplying by ``e^{-\Delta\tau K}``.
 However, we see that right matrix multiplies are significantly faster than left multiplies by ``\Gamma``, a result of
 the access order into `I_dense` being unavoidably more efficient for the right multiply.
 Therefore, it is important to keep this in mind when using this package to develop QMC codes:
