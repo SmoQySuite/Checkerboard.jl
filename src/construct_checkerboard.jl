@@ -9,8 +9,14 @@ Given a `neighbor_table`, construct the checkerboard decomposition, which result
 Two additional arrays are also returned:
 - `perm::Vector{Int}`: The permutation used to re-order the columns of `neighbor_table` according to the checkerboard decomposition.
 - `colors::Matrix{Int}`: Marks the column indice boundaries for each checkerboard color in `neighbor_table`.
+
+An `ArgumentError` is thrown if `neighbor_table` contains a site index less than one, or a
+self-bond, i.e. a column where both sites are the same.
 """
 function checkerboard_decomposition!(neighbor_table::Matrix{Int})
+
+    # check that the neighbor table is valid
+    _check_neighbor_table(neighbor_table)
 
     # number of neighbor pairs
     N = size(neighbor_table,2)
@@ -67,6 +73,25 @@ end
 ## PRIVATE FUNCTIONS, NOT EXPORTED ##
 #####################################
 
+# Throw an `ArgumentError` if `neighbor_table` contains a site index less than one, which would
+# result in out-of-bounds memory access in the `@inbounds` multiplication kernels, or a self-bond,
+# which the checkerboard decomposition cannot represent.
+function _check_neighbor_table(neighbor_table::Matrix{Int})
+
+    for n in axes(neighbor_table,2)
+        i = neighbor_table[1,n]
+        j = neighbor_table[2,n]
+        (i >= 1 && j >= 1) || throw(ArgumentError(
+            "neighbor_table column $n contains site index less than one: ($i, $j)."
+        ))
+        i != j || throw(ArgumentError(
+            "neighbor_table column $n is a self-bond: ($i, $j)."
+        ))
+    end
+
+    return nothing
+end
+
 # Returns the permutation `perm` that sorts `neighbor_table` such that the first row is in strictly ascending order,
 # and for constant value in the first row the second row is also in ascending order.
 # Also returns an array indicating which columns of `neighbor_table` had the values in the first and second rows swapped.
@@ -104,54 +129,40 @@ function _sort_neighbor_table!(neighbor_table::Matrix{Int})
 end
 
 
-# Constructs the checkerboard decomposition for a given neighbor table.
-# This is really just an (inefficient) graph edge coloring algorithm.
+# Constructs the checkerboard decomposition for a given neighbor table using a greedy
+# edge coloring algorithm. Edges are visited in order, and each color is filled by adding
+# every uncolored edge that does not share a site with an edge already in that color.
 function _checkerboard_colors(neighbor_table::Matrix{Int})
 
-    # declare color to store color/color assignments
-    colors = zeros(Int, size(neighbor_table,2))
-    # checking dimensions
-    @assert size(neighbor_table,2) == length(colors)
     @assert size(neighbor_table,1) == 2
-    # getting the total number of neighbor pairs
+
+    # number of edges/bonds in lattice
     Nneighbors = size(neighbor_table,2)
-    # initialize arrays to store coloring in
-    colors = zeros(Int,Nneighbors)
-    # intially all neighbors are unassigned to a color
-    fill!(colors,0)
-    # keeps track of which color is being constructed
+    # color assigned to each edge, 0 if unassigned
+    colors = zeros(Int, Nneighbors)
+    # site_color[i] is the most recent color that site i was assigned to
+    site_color = zeros(Int, maximum(neighbor_table))
+    # current color being constructed
     color = 0
-    # keep track of number of bonds assigned to color
+    # number of edges assigned to a color
     nassigned = 0
-    # while any edge/bond is not assigned to a color
+    # while any edge is not assigned to a color
     while nassigned < Nneighbors
-        # increment to next color
         color += 1
-        # iterate over edges/bonds in graph/lattice to current color
         for edge in 1:Nneighbors
-            # if edge is not assigned to a color
-            if colors[edge]==0
-                # assign it to current color
-                colors[edge] = color
-                nassigned   += 1
-                # iterate over previous edges
-                for prev_edge in 1:edge-1
-                    # if previous edge is a color member
-                    if colors[prev_edge]==color
-                        # if the previous edge of current color intersects current edge
-                        if ( neighbor_table[1,edge]==neighbor_table[1,prev_edge] ||
-                             neighbor_table[2,edge]==neighbor_table[2,prev_edge] || 
-                             neighbor_table[1,edge]==neighbor_table[2,prev_edge] || 
-                             neighbor_table[2,edge]==neighbor_table[1,prev_edge] )
-                            # remove current edge from color
-                            colors[edge] = 0
-                            nassigned   -= 1
-                            break
-                        end
-                    end
-                end
-            end
+            # skip edges that already have a color
+            colors[edge] == 0 || continue
+            i = neighbor_table[1,edge]
+            j = neighbor_table[2,edge]
+            # skip edge if either site is already used by the current color
+            (site_color[i] == color || site_color[j] == color) && continue
+            # assign edge to current color and mark its sites as used
+            colors[edge]  = color
+            site_color[i] = color
+            site_color[j] = color
+            nassigned    += 1
         end
     end
+
     return colors
 end

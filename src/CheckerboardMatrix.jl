@@ -62,11 +62,22 @@ end
         Δτ::E;
         # KEYWORD ARGUMENTS
         transposed::Bool=false,
-        inverted::Bool=false
-    ) where {T, E<:AbstractFloat}
+        inverted::Bool=false,
+        Nsites::Int=maximum(neighbor_table)
+    ) where {T<:Number, E<:AbstractFloat}
 
 Given a `neighbor_table` along with the corresponding hopping amplitudes `t` and discretzation
-in imaginary time `Δτ`, construct an instance of the type `CheckerboardMatrix`. 
+in imaginary time `Δτ`, construct an instance of the type `CheckerboardMatrix`.
+
+The matrix element type is `float(T)`, so integer hopping amplitudes give a `Float64` matrix
+and `Complex{Int}` amplitudes give a `ComplexF64` matrix. To construct a complex checkerboard
+matrix from real initial hopping amplitudes, for instance because later updates will be complex,
+pass `complex(t)`.
+
+The keyword argument `Nsites` sets the dimension of the checkerboard matrix. It defaults to the
+largest site index appearing in `neighbor_table`, and needs to be specified explicitly if the
+highest-numbered sites have no bonds. An `ArgumentError` is thrown if `Nsites` is smaller than
+the largest site index in `neighbor_table`.
 """
 function CheckerboardMatrix(
     # ARGUMENTS
@@ -75,20 +86,24 @@ function CheckerboardMatrix(
     Δτ::E;
     # KEYWORD ARGUMENTS
     transposed::Bool=false,
-    inverted::Bool=false
-) where {T, E<:AbstractFloat}
+    inverted::Bool=false,
+    Nsites::Int=maximum(neighbor_table)
+) where {T<:Number, E<:AbstractFloat}
+
+    Nsites >= maximum(neighbor_table) || throw(ArgumentError(
+        "Nsites = $Nsites is smaller than the largest site index $(maximum(neighbor_table)) in neighbor_table."
+    ))
 
     nt           = deepcopy(neighbor_table)
     perm, colors = checkerboard_decomposition!(nt)
     inv_perm     = invperm(perm)
-    Nsites       = maximum(nt)
     Nneighbors   = size(nt,2)
     Ncolors      = size(colors,2)
-    coshΔτt      = zeros(T,Nneighbors)
-    sinhΔτt      = zeros(T,Nneighbors)
+    coshΔτt      = zeros(float(T),Nneighbors)
+    sinhΔτt      = zeros(float(T),Nneighbors)
     update!(coshΔτt, sinhΔτt, t, perm, Δτ)
 
-    return CheckerboardMatrix{T}(transposed, inverted, Nsites, Nneighbors, Ncolors, nt, coshΔτt, sinhΔτt, perm, inv_perm, colors)
+    return CheckerboardMatrix{float(T)}(transposed, inverted, Nsites, Nneighbors, Ncolors, nt, coshΔτt, sinhΔτt, perm, inv_perm, colors)
 end
 
 @doc raw"""
@@ -136,10 +151,12 @@ end
         # KEYWORD ARGUMENTS
         Δτ::E;
         transposed::Bool=false,
-        inverted::Bool=false
-    ) where {T<:AbstractField, E<:AbstractFloat}
+        inverted::Bool=false,
+        Nsites::Int=maximum(neighbor_table)
+    ) where {T<:Number, E<:AbstractFloat}
 
 Return a vector of `CheckerboardMatrix`, one for each column of `t`, all sharing the same `neighbor_table`.
+See [`CheckerboardMatrix`](@ref) for the matrix element type and the meaning of the `Nsites` keyword argument.
 """
 function checkerboard_matrices(
     # ARGUMENTS
@@ -148,8 +165,9 @@ function checkerboard_matrices(
     # KEYWORD ARGUMENTS
     Δτ::E;
     transposed::Bool=false,
-    inverted::Bool=false
-) where {T<:AbstractField, E<:AbstractFloat}
+    inverted::Bool=false,
+    Nsites::Int=maximum(neighbor_table)
+) where {T<:Number, E<:AbstractFloat}
 
     @assert size(t,1) == size(neighbor_table,2)
 
@@ -157,11 +175,11 @@ function checkerboard_matrices(
     L = size(t,2)
 
     # declare empty vector of checkerboard matrices
-    Γs = CheckerboardMatrix{T}[]
+    Γs = CheckerboardMatrix{float(T)}[]
 
     # declare intial checkerboard matrix
     t₁ = @view t[:,1]
-    Γ₁ = CheckerboardMatrix(neighbor_table, t₁, Δτ, transposed=transposed, inverted=inverted)
+    Γ₁ = CheckerboardMatrix(neighbor_table, t₁, Δτ, transposed=transposed, inverted=inverted, Nsites=Nsites)
 
     # add first checkerboard matrix to vector
     push!(Γs, Γ₁)
@@ -183,13 +201,16 @@ end
 
 @doc raw"""
     update!(
-        Γ::CheckerboardMatrix{T}, t::AbstractVector{T}, Δτ::E
+        Γ::CheckerboardMatrix{T}, t::AbstractVector{<:Number}, Δτ::E
     ) where {T<:AbstractField, E<:AbstractFloat}
 
-Update the `CheckerboardMatrix` based on new hopping parameters `t` and discretezation in imaginary time `Δτ`. 
+Update the `CheckerboardMatrix` based on new hopping parameters `t` and discretezation in imaginary time `Δτ`.
+The hopping parameters are converted to the element type `T` of `Γ`, so for instance real `t` may be used to
+update a complex `Γ`. An `ArgumentError` is thrown if `Γ` is real and `t` is complex, and a `DimensionMismatch`
+is thrown if the length of `t` does not equal the number of neighbors.
 """
 function update!(
-    Γ::CheckerboardMatrix{T}, t::AbstractVector{T}, Δτ::E
+    Γ::CheckerboardMatrix{T}, t::AbstractVector{<:Number}, Δτ::E
 ) where {T<:AbstractField, E<:AbstractFloat}
 
     (; coshΔτt, sinhΔτt, perm) = Γ
@@ -200,13 +221,15 @@ end
 
 @doc raw"""
     update!(
-        Γs::AbstractVector{CheckerboardMatrix{T}}, t::AbstractMatrix{T}, Δτ::E
+        Γs::AbstractVector{CheckerboardMatrix{T}}, t::AbstractMatrix{<:Number}, Δτ::E
     ) where {T<:AbstractField, E<:AbstractFloat}
 
-Update a vector of `CheckerboardMatrix` based on new hopping parameters `t` and discretezation in imaginary time `Δτ`. 
+Update a vector of `CheckerboardMatrix` based on new hopping parameters `t` and discretezation in imaginary time `Δτ`,
+where column `l` of `t` is used to update `Γs[l]`. The hopping parameters are converted in the same way as
+for the single-matrix method `update!(Γ, t, Δτ)`.
 """
 function update!(
-    Γs::AbstractVector{CheckerboardMatrix{T}}, t::AbstractMatrix{T}, Δτ::E
+    Γs::AbstractVector{CheckerboardMatrix{T}}, t::AbstractMatrix{<:Number}, Δτ::E
 ) where {T<:AbstractField, E<:AbstractFloat}
 
     @assert length(Γs) == size(t,2)
@@ -225,17 +248,26 @@ update!(Γ; t, Δτ) = update!(Γ, t, Δτ)
 
 @doc raw"""
     update!(
-        coshΔτt::AbstractVector{T}, sinhΔτt::AbstractVector{T}, t::AbstractVector{T},
+        coshΔτt::AbstractVector{T}, sinhΔτt::AbstractVector{T}, t::AbstractVector{<:Number},
         perm::AbstractVector{Int}, Δτ::E
     ) where {T<:AbstractField, E<:AbstractFloat}
 
 Update the `coshΔτt` and `sinhΔτt` associated with a checkerboard decomposition based on new hopping parameters
-`t` and discretezation in imaginary time `Δτ`. 
+`t` and discretezation in imaginary time `Δτ`. The results are converted to the element type `T`.
+An `ArgumentError` is thrown if `T` is real and `t` is complex, and a `DimensionMismatch` is thrown if the
+length of `t` does not equal the length of `perm`.
 """
 function update!(
-    coshΔτt::AbstractVector{T}, sinhΔτt::AbstractVector{T}, t::AbstractVector{T},
+    coshΔτt::AbstractVector{T}, sinhΔτt::AbstractVector{T}, t::AbstractVector{<:Number},
     perm::AbstractVector{Int}, Δτ::E
 ) where {T<:AbstractField, E<:AbstractFloat}
+
+    length(t) == length(perm) || throw(DimensionMismatch(
+        "length of t, $(length(t)), does not match the number of neighbors $(length(perm))."
+    ))
+    (T <: Real && eltype(t) <: Complex) && throw(ArgumentError(
+        "cannot update a real checkerboard matrix with complex hopping amplitudes."
+    ))
 
     @views @. coshΔτt = cosh(Δτ*abs(t[perm]))
     @views @. sinhΔτt = sign(conj(t[perm]))*sinh(Δτ*abs(t[perm]))
@@ -244,6 +276,23 @@ function update!(
 end
 
 update!(; coshΔτt, sinhΔτt, t, perm, Δτ) = update!(coshΔτt, sinhΔτt, t, perm, Δτ)
+
+
+# Check that `u` is large enough to be multiplied by `Γ` from the left (`Γ⋅u`) or right (`u⋅Γ`).
+# The multiplication kernels use `@inbounds`, so this check protects against out-of-bounds memory access.
+function _check_lmul_dims(Γ::CheckerboardMatrix, u::AbstractVecOrMat)
+    size(u,1) >= Γ.Nsites || throw(DimensionMismatch(
+        "first dimension of array, $(size(u,1)), is smaller than checkerboard matrix dimension $(Γ.Nsites)."
+    ))
+    return nothing
+end
+
+function _check_rmul_dims(Γ::CheckerboardMatrix, u::AbstractMatrix)
+    size(u,2) >= Γ.Nsites || throw(DimensionMismatch(
+        "second dimension of array, $(size(u,2)), is smaller than checkerboard matrix dimension $(Γ.Nsites)."
+    ))
+    return nothing
+end
 
 
 ########################
@@ -263,23 +312,34 @@ eltype(Γ::CheckerboardMatrix{T}) where {T} = T
     size(Γ::CheckerboardMatrix, dim::Int)
 
 Return the dimensions of the checkerboard decomposition matrix `Γ`.
+As with a standard `Matrix`, `size(Γ, dim)` returns `1` for `dim > 2`.
 """
 size(Γ::CheckerboardMatrix) = (Γ.Nsites, Γ.Nsites)
-size(Γ::CheckerboardMatrix, dim::Int) = Γ.Nsites
+function size(Γ::CheckerboardMatrix, dim::Int)
+    dim >= 1 || throw(ArgumentError("dimension out of range"))
+    return dim <= 2 ? Γ.Nsites : 1
+end
 
 
 @doc raw"""
-    transpose(Γ::CheckerboardMatrix)
+    transpose(Γ::CheckerboardMatrix{<:Real})
 
-Return a transposed/adjoint version of the checkerboard matrix `Γ`.
+Return the transpose of a real checkerboard matrix `Γ`, which is identical to its adjoint.
+
+Throws an `ArgumentError` if `Γ` is complex, since only the adjoint is supported in that case;
+use [`adjoint`](@ref) instead.
 """
-transpose(Γ::CheckerboardMatrix) = CheckerboardMatrix(Γ, transposed = !Γ.transposed, inverted = Γ.inverted)
+transpose(Γ::CheckerboardMatrix{<:Real}) = adjoint(Γ)
+
+transpose(::CheckerboardMatrix{<:Complex}) = throw(ArgumentError(
+    "transpose is not supported for a complex CheckerboardMatrix; use adjoint instead."
+))
 
 
 @doc raw"""
     adjoint(Γ::CheckerboardMatrix)
 
-Return a transposed/adjoint version of the checkerboard matrix `Γ`.
+Return the adjoint (conjugate transpose) of the checkerboard matrix `Γ`.
 """
 adjoint(Γ::CheckerboardMatrix) = CheckerboardMatrix(Γ, transposed = !Γ.transposed, inverted = Γ.inverted)
 
@@ -296,13 +356,14 @@ inv(Γ::CheckerboardMatrix) = CheckerboardMatrix(Γ, transposed = Γ.transposed,
     mul!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, v::AbstractVecOrMat)
 
 Evaluate the matrix-vector or matrix-matrix product `u=Γ⋅v`.
+Returns `u`.
 """
 function mul!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, v::AbstractVecOrMat)
 
     copyto!(u, v)
     lmul!(Γ, u)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
@@ -310,40 +371,43 @@ end
 
 Evaluate the matrix-vector or matrix-matrix product `u=Γ[c]⋅v` where `Γ[c]` is the matrix
 associated with the `color` checkerboard color matrix.
+Returns `u`.
 """
 function mul!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, v::AbstractVecOrMat, color::Int)
 
     copyto!(u, v)
     lmul!(Γ, u, color)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
-    mul!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix)
+    mul!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix)
 
-Evaluate the matrix-vector or matrix-matrix product `u=v⋅Γ`.
+Evaluate the matrix-matrix product `u=v⋅Γ`.
+Returns `u`.
 """
-function mul!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix)
+function mul!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix)
 
     copyto!(u, v)
     rmul!(u, Γ)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
-    mul!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+    mul!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
-Evaluate the matrix-vector or matrix-matrix product `u=v⋅Γ[c]` where `Γ[c]` is the matrix
+Evaluate the matrix-matrix product `u=v⋅Γ[c]` where `Γ[c]` is the matrix
 associated with the `color` checkerboard color matrix.
+Returns `u`.
 """
-function mul!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+function mul!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
     copyto!(u, v)
     rmul!(u, Γ, color)
 
-    return nothing
+    return u
 end
 
 
@@ -351,13 +415,15 @@ end
     lmul!(Γ::CheckerboardMatrix, u::AbstractVecOrMat)
 
 Evaluate in-place the matrix-vector or matrix-matrix product `u=Γ⋅u`, where `u` gets over-written.
+Returns `u`.
 """
 function lmul!(Γ::CheckerboardMatrix, u::AbstractVecOrMat)
 
+    _check_lmul_dims(Γ, u)
     (; transposed, inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_lmul!(u, neighbor_table, coshΔτt, sinhΔτt, colors, transposed=transposed, inverted=inverted)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
@@ -365,41 +431,47 @@ end
 
 Evaluate in-place the matrix-vector or matrix-matrix product `u=Γ[c]⋅u`, where `Γ[c]` is the matrix
 associated with the `color` checkerboard color matrix.
+Returns `u`.
 """
 function lmul!(Γ::CheckerboardMatrix, u::AbstractVecOrMat, color::Int)
 
+    _check_lmul_dims(Γ, u)
     (; inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_color_lmul!(u, color, neighbor_table, coshΔτt, sinhΔτt, colors, inverted=inverted)
 
-    return nothing
+    return u
 end
 
 
 @doc raw"""
-    rmul!(u::AbstractVecOrMat, Γ::CheckerboardMatrix)
+    rmul!(u::AbstractMatrix, Γ::CheckerboardMatrix)
 
-Evaluate in-place the matrix-vector or matrix-matrix product `u=u⋅Γ`, where `u` gets over-written.
+Evaluate in-place the matrix-matrix product `u=u⋅Γ`, where `u` gets over-written.
+Returns `u`.
 """
-function rmul!(u::AbstractVecOrMat, Γ::CheckerboardMatrix)
+function rmul!(u::AbstractMatrix, Γ::CheckerboardMatrix)
 
+    _check_rmul_dims(Γ, u)
     (; transposed, inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_rmul!(u, neighbor_table, coshΔτt, sinhΔτt, colors, transposed=transposed, inverted=inverted)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
-    rmul!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+    rmul!(u::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
-Evaluate in-place the matrix-vector or matrix-matrix product `u=u⋅Γ[c]`, where `Γ[c]` is the
+Evaluate in-place the matrix-matrix product `u=u⋅Γ[c]`, where `Γ[c]` is the
 matrix associated with the `color` checkerboard color matrix.
+Returns `u`.
 """
-function rmul!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+function rmul!(u::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
+    _check_rmul_dims(Γ, u)
     (; inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_color_rmul!(u, color, neighbor_table, coshΔτt, sinhΔτt, colors, inverted=inverted)
 
-    return nothing
+    return u
 end
 
 
@@ -407,26 +479,29 @@ end
     ldiv!(Γ::CheckerboardMatrix, v::AbstractVecOrMat)
 
 Evaluate in-place the matrix-vector or matrix-matrix product `v=Γ⁻¹⋅v`.
+Returns `v`.
 """
 function ldiv!(Γ::CheckerboardMatrix, v::AbstractVecOrMat)
 
+    _check_lmul_dims(Γ, v)
     (; transposed, inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_lmul!(v, neighbor_table, coshΔτt, sinhΔτt, colors, transposed=transposed, inverted=!inverted)
 
-    return nothing
+    return v
 end
 
 @doc raw"""
     ldiv!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, v::AbstractVecOrMat)
 
 Evaluate the matrix-vector or matrix-matrix product `u=Γ⁻¹⋅v`.
+Returns `u`.
 """
 function ldiv!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, v::AbstractVecOrMat)
 
     copyto!(u,v)
     ldiv!(Γ, u)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
@@ -434,13 +509,15 @@ end
 
 Evaluate in-place the matrix-vector or matrix-matrix product `v=Γ⁻¹[c]⋅v` where `Γ⁻¹[c]` is the inverse
 of the matrix associated with the `color` checkerboard color matrix.
+Returns `v`.
 """
 function ldiv!(Γ::CheckerboardMatrix, v::AbstractVecOrMat, color::Int)
 
+    _check_lmul_dims(Γ, v)
     (; inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_color_lmul!(v, color, neighbor_table, coshΔτt, sinhΔτt, colors, inverted=!inverted)
 
-    return nothing
+    return v
 end
 
 @doc raw"""
@@ -448,66 +525,73 @@ end
 
 Evaluate the matrix-vector or matrix-matrix product `u=Γ⁻¹[c]⋅v` where `Γ⁻¹[c]` is the inverse of the
 matrix associated with the `color` checkerboard color matrix.
+Returns `u`.
 """
 function ldiv!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, v::AbstractVecOrMat, color::Int)
 
     copyto!(u,v)
     ldiv!(Γ, u, color)
 
-    return nothing
+    return u
 end
 
 
 @doc raw"""
-    rdiv!(u::AbstractVecOrMat, Γ::CheckerboardMatrix)
+    rdiv!(u::AbstractMatrix, Γ::CheckerboardMatrix)
 
-Evaluate in-place the matrix-vector or matrix-matrix product `u=u⋅Γ⁻¹`, where `u` gets over-written.
+Evaluate in-place the matrix-matrix product `u=u⋅Γ⁻¹`, where `u` gets over-written.
+Returns `u`.
 """
-function rdiv!(u::AbstractVecOrMat, Γ::CheckerboardMatrix)
+function rdiv!(u::AbstractMatrix, Γ::CheckerboardMatrix)
 
+    _check_rmul_dims(Γ, u)
     (; transposed, inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_rmul!(u, neighbor_table, coshΔτt, sinhΔτt, colors, transposed=transposed, inverted=!inverted)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
-    rdiv!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix)
+    rdiv!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix)
 
-Evaluate the matrix-vector or matrix-matrix product `u=v⋅Γ⁻¹`, where `u` gets over-written.
+Evaluate the matrix-matrix product `u=v⋅Γ⁻¹`, where `u` gets over-written.
+Returns `u`.
 """
-function rdiv!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix)
+function rdiv!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix)
 
     copyto!(u, v)
     rdiv!(u, Γ)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
-    rdiv!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+    rdiv!(u::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
-Evaluate in-place the matrix-vector or matrix-matrix product `u=u⋅Γ⁻¹[c]`, where `Γ[c]` is the
+Evaluate in-place the matrix-matrix product `u=u⋅Γ⁻¹[c]`, where `Γ[c]` is the
 matrix associated with the `color` checkerboard color matrix.
+Returns `u`.
 """
-function rdiv!(u::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+function rdiv!(u::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
+    _check_rmul_dims(Γ, u)
     (; inverted, neighbor_table, coshΔτt, sinhΔτt, colors) = Γ
     checkerboard_color_rmul!(u, color, neighbor_table, coshΔτt, sinhΔτt, colors, inverted=!inverted)
 
-    return nothing
+    return u
 end
 
 @doc raw"""
-    rdiv!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+    rdiv!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
-Evaluate the matrix-vector or matrix-matrix product `u=v⋅Γ⁻¹[c]`, where `Γ[c]` is the
+Evaluate the matrix-matrix product `u=v⋅Γ⁻¹[c]`, where `Γ[c]` is the
 matrix associated with the `color` checkerboard color matrix.
+Returns `u`.
 """
-function rdiv!(u::AbstractVecOrMat, v::AbstractVecOrMat, Γ::CheckerboardMatrix, color::Int)
+function rdiv!(u::AbstractMatrix, v::AbstractMatrix, Γ::CheckerboardMatrix, color::Int)
 
     copyto!(u,v)
     rdiv!(u, Γ, color)
 
-    return nothing
+    return u
 end

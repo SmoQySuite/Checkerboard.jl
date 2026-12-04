@@ -72,6 +72,7 @@ nothing; # hide
 
 It is also straight forward to efficiently construct representations of both the transpose and inverse
 of the checkerboard matrix ``\Gamma`` using the [`transpose`](@ref) and [`inv`](@ref) methods.
+For complex hopping amplitudes use [`adjoint`](@ref) instead, as [`transpose`](@ref) is only supported for real checkerboard matrices.
 
 ```@example square_lattice
 Γᵀ  = transpose(Γ)
