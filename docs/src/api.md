@@ -21,6 +21,7 @@ update!
 - [`transpose`](@ref)
 - [`adjoint`](@ref)
 - [`inv`](@ref)
+- [`copyto!`](@ref)
 - [`mul!`](@ref)
 - [`lmul!`](@ref)
 - [`rmul!`](@ref)
@@ -33,6 +34,7 @@ Base.size
 Base.transpose
 Base.adjoint
 Base.inv
+Base.copyto!
 LinearAlgebra.mul!
 LinearAlgebra.lmul!
 LinearAlgebra.rmul!

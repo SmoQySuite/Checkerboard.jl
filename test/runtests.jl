@@ -390,6 +390,67 @@ end
         @test rdiv!(U, V, Γ, 1) === U
     end
 
+    @testset "copyto!" begin
+
+        Nb = size(nt,2)
+
+        # copy between matrices sharing a decomposition, as from checkerboard_matrices
+        Γs = checkerboard_matrices(nt, randn(Nb, 2), Δτ)
+        @test copyto!(Γs[2], Γs[1]) === Γs[2]
+        @test dense(Γs[2]) ≈ dense(Γs[1])
+        @test Γs[2].coshΔτt !== Γs[1].coshΔτt # values copied, arrays not aliased
+
+        # copy between separately constructed matrices with an equal decomposition
+        Γa = CheckerboardMatrix(nt, randn(Nb), Δτ)
+        Γb = CheckerboardMatrix(nt, randn(Nb), Δτ)
+        copyto!(Γb, Γa)
+        @test dense(Γb) ≈ dense(Γa)
+
+        # copy between transposed/inverted matrices with matching flags
+        Γc = CheckerboardMatrix(nt, randn(ComplexF64, Nb), Δτ)
+        Γd = CheckerboardMatrix(nt, randn(ComplexF64, Nb), Δτ)
+        Γd′⁻¹ = inv(adjoint(Γd))
+        copyto!(Γd′⁻¹, inv(adjoint(Γc)))
+        @test dense(Γd′⁻¹) ≈ inv(adjoint(dense(Γc)))
+        @test dense(Γd) ≈ dense(Γc) # Γd shares arrays with Γd′⁻¹
+
+        # real into complex is allowed, complex into real throws even if the values are real
+        Γe = CheckerboardMatrix(nt, randn(ComplexF64, Nb), Δτ)
+        copyto!(Γe, Γa)
+        @test dense(Γe) ≈ dense(Γa)
+        Γf = CheckerboardMatrix(nt, randn(Float32, Nb), Δτ)
+        copyto!(Γf, Γa)
+        @test dense(Γf) ≈ dense(Γa)
+        @test_throws ArgumentError copyto!(Γb, Γc)
+        @test_throws ArgumentError copyto!(Γb, CheckerboardMatrix(nt, complex(randn(Nb)), Δτ))
+
+        # mismatched flags or decompositions throw
+        @test_throws ArgumentError copyto!(Γb, inv(Γa))
+        @test_throws ArgumentError copyto!(Γb, adjoint(Γa))
+        @test_throws ArgumentError copyto!(Γb, CheckerboardMatrix(nt[[2,1],:], randn(Nb), Δτ))
+        @test_throws DimensionMismatch copyto!(Γb, CheckerboardMatrix(nt, randn(Nb), Δτ, Nsites = N+1))
+        @test_throws DimensionMismatch copyto!(Γb, CheckerboardMatrix(nt[:,1:end-1], randn(Nb-1), Δτ, Nsites = N))
+
+        # copy is allocation-free
+        copy_allocs(a, b) = @allocated copyto!(a, b)
+        copy_allocs(Γb, Γa)
+        @test copy_allocs(Γb, Γa) == 0
+
+        # dense matrix representation
+        A = zeros(N, N)
+        @test copyto!(A, Γa) === A
+        @test A ≈ dense(Γa)
+        Ac = zeros(ComplexF64, N, N)
+        copyto!(Ac, inv(adjoint(Γc)))
+        @test Ac ≈ inv(adjoint(dense(Γc)))
+        copyto!(Ac, Γa) # real checkerboard matrix into complex dense matrix
+        @test Ac ≈ dense(Γa)
+        @test_throws ArgumentError copyto!(zeros(N, N), Γc)
+        @test_throws ArgumentError copyto!(zeros(N, N), CheckerboardMatrix(nt, complex(randn(Nb)), Δτ))
+        @test_throws DimensionMismatch copyto!(zeros(N, N+1), Γa)
+        @test_throws DimensionMismatch copyto!(zeros(N+1, N+1), Γa)
+    end
+
     @testset "invalid neighbor table" begin
         @test_throws ArgumentError checkerboard_decomposition!([1 2; 2 2])
         @test_throws ArgumentError checkerboard_decomposition!([0 2; 1 3])

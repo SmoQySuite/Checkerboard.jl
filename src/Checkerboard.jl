@@ -1,7 +1,7 @@
 module Checkerboard
 
 using LinearAlgebra
-import Base: size, transpose, inv, adjoint, eltype
+import Base: size, transpose, inv, adjoint, eltype, copyto!
 import LinearAlgebra: mul!, rmul!, lmul!, ldiv!, rdiv!
 
 @doc raw"""

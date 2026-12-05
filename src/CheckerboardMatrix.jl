@@ -294,6 +294,27 @@ function _check_rmul_dims(Γ::CheckerboardMatrix, u::AbstractMatrix)
     return nothing
 end
 
+# Check that `dest` and `src` represent the same checkerboard decomposition with the same
+# transposed/inverted flags, so that copying `coshΔτt` and `sinhΔτt` makes `dest` equal `src`.
+function _check_same_structure(dest::CheckerboardMatrix, src::CheckerboardMatrix)
+    (dest.transposed == src.transposed && dest.inverted == src.inverted) || throw(ArgumentError(
+        "cannot copy a CheckerboardMatrix with (transposed, inverted) = ($(src.transposed), $(src.inverted)) " *
+        "into one with ($(dest.transposed), $(dest.inverted))."
+    ))
+    dest.Nsites == src.Nsites || throw(DimensionMismatch(
+        "Nsites of dest, $(dest.Nsites), does not match Nsites of src, $(src.Nsites)."
+    ))
+    dest.Nneighbors == src.Nneighbors || throw(DimensionMismatch(
+        "Nneighbors of dest, $(dest.Nneighbors), does not match Nneighbors of src, $(src.Nneighbors)."
+    ))
+    # `===` fast path covers matrices sharing arrays, e.g. those from `checkerboard_matrices`
+    same = (dest.neighbor_table === src.neighbor_table || dest.neighbor_table == src.neighbor_table) &&
+           (dest.perm === src.perm || dest.perm == src.perm) &&
+           (dest.colors === src.colors || dest.colors == src.colors)
+    same || throw(ArgumentError("dest and src do not share the same checkerboard decomposition."))
+    return nothing
+end
+
 
 #########################
 ## OVERLOADING METHODS ##
@@ -350,6 +371,55 @@ adjoint(Γ::CheckerboardMatrix) = CheckerboardMatrix(Γ, transposed = !Γ.transp
 Return the inverse of the checkerboard matrix `Γ`.
 """
 inv(Γ::CheckerboardMatrix) = CheckerboardMatrix(Γ, transposed = Γ.transposed, inverted = !Γ.inverted)
+
+
+@doc raw"""
+    copyto!(dest::CheckerboardMatrix, src::CheckerboardMatrix)
+
+Copy the ``\cosh(\Delta\tau t)`` and ``\sinh(\Delta\tau t)`` values of `src` into `dest`, so that `dest`
+represents the same matrix as `src`. Returns `dest`.
+
+Both matrices must share the same checkerboard decomposition and the same `transposed` and `inverted`
+flags, otherwise an `ArgumentError` or `DimensionMismatch` is thrown. A real `src` may be copied into
+a complex `dest`, but copying a complex `src` into a real `dest` throws an `ArgumentError`, even if
+the values of `src` happen to be real.
+
+Note that `dest` may share its arrays with other matrices, for example ones created by
+[`adjoint`](@ref), [`inv`](@ref), or `CheckerboardMatrix(Γ; new_matrix=false)`. Those matrices are
+updated too.
+"""
+function copyto!(dest::CheckerboardMatrix{T}, src::CheckerboardMatrix{S}) where {T<:AbstractField, S<:AbstractField}
+
+    (T <: Real && S <: Complex) && throw(ArgumentError(
+        "cannot copy a complex CheckerboardMatrix{$S} into a real CheckerboardMatrix{$T}."
+    ))
+    _check_same_structure(dest, src)
+    copyto!(dest.coshΔτt, src.coshΔτt)
+    copyto!(dest.sinhΔτt, src.sinhΔτt)
+
+    return dest
+end
+
+@doc raw"""
+    copyto!(A::AbstractMatrix, Γ::CheckerboardMatrix)
+
+Write the dense matrix represented by the checkerboard matrix `Γ` into `A`. Returns `A`.
+A real `Γ` may be written into a complex `A`, but writing a complex `Γ` into a real `A` throws an
+`ArgumentError`. A `DimensionMismatch` is thrown if `size(A) != size(Γ)`.
+"""
+function copyto!(A::AbstractMatrix{S}, Γ::CheckerboardMatrix{T}) where {S<:Number, T<:AbstractField}
+
+    (S <: Real && T <: Complex) && throw(ArgumentError(
+        "cannot copy a complex CheckerboardMatrix{$T} into a real matrix with element type $S."
+    ))
+    size(A) == size(Γ) || throw(DimensionMismatch(
+        "size of A, $(size(A)), does not match size of checkerboard matrix, $(size(Γ))."
+    ))
+    copyto!(A, I)
+    lmul!(Γ, A)
+
+    return A
+end
 
 
 @doc raw"""
